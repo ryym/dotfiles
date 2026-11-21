@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+
+# Convert between date strings and unix timestamps.
+# Any date format GNU date accepts works, including relative ones.
+# Usage:
+#   unixtime                     # now in milliseconds
+#   unixtime 2026-11-19 10:00    # absolute
+#   unixtime 2 days ago          # relative
+#   unixtime -s tomorrow 9:00    # in seconds
+#   unixtime -r 1795050000123    # timestamp to date (13+ digits are milliseconds)
+#   unixtime -u -r 1795050000    # in UTC
+
+set -euo pipefail
+
+usage() {
+    echo "Usage: unixtime [-s] [-u] [date string]"
+    echo "       unixtime -r [-u] <timestamp>"
+}
+
+seconds=false
+reverse=false
+while getopts 'sruh' opt; do
+    case "$opt" in
+        s) seconds=true ;;
+        r) reverse=true ;;
+        u) export TZ=UTC ;;
+        h)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+# macOS ships BSD date, so use GNU date from coreutils instead.
+date_cmd=date
+if command -v gdate >/dev/null; then
+    date_cmd=gdate
+fi
+
+# BSD date does not support `--version`.
+if ! "$date_cmd" --version >/dev/null 2>&1; then
+    echo "Error: GNU date is required (e.g. brew install coreutils)." >&2
+    exit 1
+fi
+
+# Convert a date string into a timestamp.
+to_timestamp() {
+    local format='+%s%3N'
+    if $seconds; then
+        format='+%s'
+    fi
+    "$date_cmd" -d "${*:-now}" "$format"
+}
+
+# Convert a timestamp into an ISO 8601 date.
+from_timestamp() {
+    local ts="${1:-}"
+    if [ $# -ne 1 ] || ! [[ "$ts" =~ ^[0-9]+$ ]]; then
+        usage >&2
+        exit 1
+    fi
+
+    # Seconds stay 10 digits until year 2286, so 13+ digits mean milliseconds.
+    if [ ${#ts} -ge 13 ]; then
+        "$date_cmd" -d "@${ts:0:${#ts}-3}.${ts:${#ts}-3}" '+%Y-%m-%dT%H:%M:%S.%3N%:z'
+    else
+        "$date_cmd" -d "@$ts" '+%Y-%m-%dT%H:%M:%S%:z'
+    fi
+}
+
+if $reverse && $seconds; then
+    echo "Error: -s cannot be used with -r." >&2
+    exit 1
+fi
+
+if $reverse; then
+    from_timestamp "$@"
+else
+    to_timestamp "$@"
+fi
