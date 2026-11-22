@@ -146,7 +146,10 @@ async function getClaudeTmuxPaneTitle() {
  */
 async function handleStopEvent(input) {
   // Keep the `running` state unless all background work has completed.
-  const backgroundTasks = input.background_tasks || [];
+  const backgroundTasks = (input.background_tasks || []).filter((task) => {
+    // Artifact watches never finish, so ignore them.
+    return !(task.type === "monitor" && task.description?.startsWith("live updates for artifact "));
+  });
   if (backgroundTasks.length > 0) {
     log(`stop with ${backgroundTasks.length} background task(s) in flight; skip notification`);
     return;
