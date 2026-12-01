@@ -18,3 +18,6 @@ mise.local.toml
 
 # Auto-added by Claude Code.
 **/.claude/.cc-writes/
+
+# direnv's default state store.
+.direnv/
