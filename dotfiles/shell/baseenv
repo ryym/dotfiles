@@ -30,6 +30,11 @@ if test -f "$MISE_EXE_PATH"; then
     eval "$($MISE_EXE_PATH activate zsh)"
 fi
 
+# Nix
+if test -f /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; then
+    source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+fi
+
 # Local executables
 export PATH="$HOME/.local/bin:$PATH"
 

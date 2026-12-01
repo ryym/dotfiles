@@ -41,6 +41,7 @@ LINKS=(
     'codex/main.config.toml':'.codex/main.config.toml'
     'codex/hooks.json':'.codex/hooks.json'
     'npmrc':'.npmrc'
+    'direnv/direnvrc':'.config/direnv/direnvrc'
 )
 
 case $(ostype) in
