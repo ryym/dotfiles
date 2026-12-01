@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 # translate [--jp|--en] <text>
+# translate --dig
 #
 # Requires the following session IDs to be set as env vars beforehand:
 #   TRANSLATE_JP_SESSION_ID  #=> session used for Japanese -> English
@@ -9,10 +10,52 @@
 #
 # Language is auto-detected from the input text (non-ASCII => jp, otherwise en),
 # but can be forced with --jp / --en.
+#
+# --dig lets you pick a past translation from the log with fzf and starts
+# an interactive session to ask questions about it.
 
 usage() {
     echo 'Usage: translate [--jp|--en] <text>'
+    echo '       translate --dig'
     exit 1
+}
+
+work_dir="$HOME/.translate"
+log_file="$work_dir/log.jsonl"
+
+dig() {
+    if [ ! -s "$log_file" ]; then
+        echo "No translation log found: $log_file" >&2
+        exit 1
+    fi
+
+    # List entries newest first as "<index>\t<timestamp>\t<mode>\t<text>".
+    # The index (position in the log) is hidden in fzf and used to look up the entry.
+    # Entries of the removed ask mode are excluded since they are not translations.
+    local selected
+    selected=$(
+        jq -rs '
+            to_entries
+            | reverse[]
+            | select(.value.mode != "ask")
+            | [.key, .value.timestamp, .value.mode, (.value.text | gsub("\\s+"; " "))]
+            | @tsv
+        ' "$log_file" |
+            fzf --delimiter='\t' --with-nth=2.. --no-sort \
+                --preview "jq -rs --argjson i {1} '.[\$i] | \"原文:\\n\\(.text)\\n\\n訳文:\\n\\(.response)\"' '$log_file'" \
+                --preview-window=wrap
+    ) || exit 1
+
+    local index entry_text entry_response
+    index=$(printf '%s' "$selected" | cut -f1)
+    entry_text=$(jq -rs --argjson i "$index" '.[$i].text' "$log_file")
+    entry_response=$(jq -rs --argjson i "$index" '.[$i].response' "$log_file")
+
+    local prompt="以前、あなたに以下の翻訳をしてもらった。
+原文: $entry_text
+訳文: $entry_response
+この翻訳について質問したいので、日本語で答えて。"
+    cd "$work_dir" && exec claude --model sonnet "$prompt"
 }
 
 forced_mode=""
@@ -53,6 +96,9 @@ Response Format:
         forced_mode="en"
         shift
         ;;
+    --dig)
+        dig
+        ;;
 esac
 
 if [ $# -gt 0 ]; then
@@ -91,7 +137,6 @@ case "$mode" in
         ;;
 esac
 
-work_dir="$HOME/.translate"
 mkdir -p "$work_dir"
 
 if [ -n "$session_id" ]; then
@@ -108,6 +153,6 @@ jq -nc \
     --arg text "$text" \
     --arg response "$response" \
     '{timestamp: $timestamp, session_id: $session_id, mode: $mode, text: $text, response: $response}' \
-    >> "$work_dir/log.jsonl"
+    >> "$log_file"
 
 echo "$response"
