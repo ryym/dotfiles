@@ -2,6 +2,9 @@
 # Zsh configuration for non-interactive executions
 
 # Ensure Zsh doesn't load global rc files like '/etc/zprofile'.
+# macOS's /etc/zprofile runs path_helper, which reorders $PATH and pushes
+# our paths behind /usr/bin. Note that tools whose installers hook into
+# /etc/zshrc (e.g. Nix) are therefore NOT loaded.
 unsetopt global_rcs
 
 export DOTPATH=$HOME/.dotfiles
