@@ -53,10 +53,6 @@ Response Format:
         forced_mode="en"
         shift
         ;;
-    --ask)
-        forced_mode="ask"
-        shift
-        ;;
 esac
 
 if [ $# -gt 0 ]; then
@@ -92,9 +88,6 @@ case "$mode" in
     en)
         session_id="$TRANSLATE_EN_SESSION_ID"
         prompt="Next, translate this: $text"
-        ;;
-    ask)
-        prompt="英語について質問。 $text"
         ;;
 esac
 
