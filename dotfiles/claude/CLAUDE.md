@@ -76,6 +76,16 @@ Human will clean up commits before push.
 
 ## Misc
 
+### Don't access outside `cwd`
+
+Never read or write files outside the current working directory unless explicitly permitted.
+Ask the user when you want to do that.
+
+- It is OK to access sub directories in `cwd` recursively.
+- It is OK to use tools in `PATH` even if the full path is not in `cwd`.
+  But avoid any action that might affect outside `cwd`.
+- It is OK to access the internet as needed.
+
 ### Paste URL without title
 
 Whenever you output a link, just print an URL, don't make it a titled link.
