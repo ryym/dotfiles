@@ -26,6 +26,7 @@ alias tll='translate'
 alias codex='codex --profile main'
 alias codex-plain='command codex'
 alias claudeson='claude --model sonnet'
+alias claudefab='claude --model fable'
 
 # For Linux
 alias sysu='systemctl --user'
