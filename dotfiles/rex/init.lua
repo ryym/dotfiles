@@ -12,6 +12,7 @@ rex.bind("ctrl+q>[", "pane.copy_mode.enter")
 rex.bind("ctrl+q>shift+9", "session.previous")
 rex.bind("ctrl+q>shift+0", "session.next")
 rex.bind("ctrl+q>shift+t", "session.switch")
+rex.bind("ctrl+q>shift+s", "my_new_session")
 
 rex.bind("ctrl+q>p", "client.tab.previous")
 rex.bind("ctrl+q>n", "client.tab.next")
@@ -350,5 +351,43 @@ rex.action{
 
         local _, serr = rex.session.swap_blocks{ block_id = cur.id, other_block_id = other.id }
         if serr ~= nil then error(serr, 0) end
+    end,
+}
+
+---- Create sessions
+
+-- Create a session whose first terminal starts in cwd, and show it in the app.
+local function open_new_session(label, cwd)
+    local r, err = rex.call("session.create", {
+        label = label,
+        initial_windows = {
+            {
+                layout = rex.layout.block{
+                    flavor = "com.superlogical.terminal.shell",
+                    options = { cwd = cwd },
+                },
+            },
+        },
+    })
+    if err ~= nil then error(err, 0) end
+    rex.client.queue("session.select", { session_id = r.session_id })
+end
+
+-- Like tmux's `command-prompt -I "new-session -s "`: ask for a name and create
+-- a session there, starting in the current pane's directory.
+rex.action{
+    name = "my_new_session",
+    title = "New Named Session…",
+    run = function(ctx, args)
+        local name = rex.ui.input{
+            title = "New session",
+            placeholder = "Session name",
+            confirm = "Create session",
+        }
+        if name == nil or name == "" then return end
+
+        local proc = rex.block.call("com.superlogical.terminal", "process", {})
+        local cwd = proc and proc.foreground and proc.foreground.cwd
+        open_new_session(name, cwd)
     end,
 }
