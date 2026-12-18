@@ -74,6 +74,12 @@ rex.bind("ctrl+q>u", "pane.split", { direction = "down" })
 rex.bind("ctrl+q>v", "my_split_with_ratio", { direction = "down", percent = 30 })
 rex.bind("ctrl+q>shift+v", "my_split_with_ratio", { direction = "right", percent = 36 })
 
+rex.mode("eq", { exclusive = true })
+rex.bind("ctrl+q>=", "client.mode.enter", { name = "eq", once = true })
+rex.bind("eq/escape", "client.mode.exit")
+rex.bind("eq/w", "my_resize_to", { axis = "width", percent = 50 })
+rex.bind("eq/h", "my_resize_to", { axis = "height", percent = 50 })
+
 rex.mode("resize", { exclusive = true })
 rex.bind("resize/escape", "client.mode.exit")
 rex.bind("ctrl+q>r", "client.mode.enter", { name = "resize" })
@@ -81,6 +87,8 @@ rex.bind("resize/h", "pane.resize", { amount = 3, direction = "left" })
 rex.bind("resize/j", "pane.resize", { amount = 1, direction = "down" })
 rex.bind("resize/k", "pane.resize", { amount = 1, direction = "up" })
 rex.bind("resize/l", "pane.resize", { amount = 3, direction = "right" })
+rex.bind("resize/v", "my_resize_to", { axis = "height", percent = 36 })
+rex.bind("resize/shift+v", "my_resize_to", { axis = "width", percent = 30 })
 
 -- Override some default key bindings related to Enter and let them just emits Enter.
 -- By pressing Enter immediately after some keys using Ctrl or Super,
@@ -403,5 +411,85 @@ rex.action{
         local proc = rex.block.call("com.superlogical.terminal", "process", {})
         local cwd = proc and proc.foreground and proc.foreground.cwd
         open_new_session(name, cwd)
+    end,
+}
+
+---- Resize a pane like tmux's resize-pane -x / -y N%
+
+-- Find the innermost split of the given direction that contains block_id.
+-- Returns that layout node and the side ("before" / "after") the block is on.
+local function enclosing_split(node, block_id, direction)
+    local function walk(n)
+        if type(n) ~= "table" then return false end
+        if n.block_id == block_id then return true end
+        if not n.split then return false end
+        for _, side in ipairs({ "before", "after" }) do
+            local found, hit = walk(n.split[side])
+            if found then
+                if hit then return true, hit end
+                if n.split.direction == direction then
+                    return true, { node = n, side = side }
+                end
+                return true
+            end
+        end
+        return false
+    end
+    local _, hit = walk(node)
+    if hit then return hit.node, hit.side end
+end
+
+local function first_block(node)
+    if node.block_id then return node.block_id end
+    return first_block(node.split.before)
+end
+
+-- Make the current pane percent% of the window's width or height by moving
+-- the border of the innermost split along that axis.
+rex.action{
+    name = "my_resize_to",
+    title = "Resize Pane to Percent of Window",
+    args = {
+        type = "object",
+        properties = {
+            axis = {
+                type = "string",
+                enum = { "width", "height" },
+            },
+            percent = {
+                type = "number",
+                exclusiveMinimum = 0,
+                exclusiveMaximum = 100,
+            },
+        },
+        required = { "axis", "percent" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local direction = args.axis == "width" and "horizontal" or "vertical"
+        local view, err = rex.session.view{}
+        if err ~= nil then error(err, 0) end
+
+        local node, side
+        for _, win in ipairs(view.windows or {}) do
+            for _, layer in ipairs(win.layers or {}) do
+                if layer.kind == "tiled" and not node then
+                    node, side = enclosing_split(layer.layout, ctx.block_id, direction)
+                end
+            end
+        end
+        -- The pane already spans the whole axis: nothing to resize.
+        if not node then return end
+
+        -- rect is [x, y, w, h] as fractions of the window.
+        local extent = direction == "horizontal" and node.rect[3] or node.rect[4]
+        local share = math.min(math.max(args.percent / 100 / extent, 0.01), 0.99)
+        local _, rerr = rex.session.resize_pane{
+            before_block_id = first_block(node.split.before),
+            after_block_id = first_block(node.split.after),
+            direction = direction,
+            ratio = side == "before" and share or 1 - share,
+        }
+        if rerr ~= nil then error(rerr, 0) end
     end,
 }
