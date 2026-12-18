@@ -51,6 +51,8 @@ rex.bind("ctrl+q>enter", "pane.zoom")
 rex.bind("ctrl+q>ctrl+enter", "pane.zoom")
 
 rex.bind("ctrl+q>shift+c", "pane.close_others")
+rex.bind("ctrl+q>shift+[", "my_swap_pane", { direction = "prev" })
+rex.bind("ctrl+q>shift+]", "my_swap_pane", { direction = "next" })
 
 rex.bind("ctrl+q>i", "pane.split", { direction = "right" })
 rex.bind("ctrl+q>u", "pane.split", { direction = "down" })
@@ -315,5 +317,38 @@ rex.action{
                 window_id  = r.window_id,
             })
         end
+    end,
+}
+
+---- Swap panes like tmux's swap-pane -U / -D
+
+-- Swap the current pane with the previous or next one in the window's layout
+-- order, wrapping around. The current pane keeps focus and moves with it.
+rex.action{
+    name = "my_swap_pane",
+    title = "Swap Pane with Previous / Next",
+    args = {
+        type = "object",
+        properties = {
+            direction = { type = "string", enum = { "prev", "next" } },
+        },
+        required = { "direction" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local view, err = rex.session.view{}
+        if err ~= nil then error(err, 0) end
+        local panes, cur = panes_around(view, ctx.block_id)
+        if not cur or #panes < 2 then return end
+
+        local i
+        for k, p in ipairs(panes) do
+            if p.id == cur.id then i = k end
+        end
+        local step = args.direction == "prev" and -1 or 1
+        local other = panes[(i - 1 + step) % #panes + 1]
+
+        local _, serr = rex.session.swap_blocks{ block_id = cur.id, other_block_id = other.id }
+        if serr ~= nil then error(serr, 0) end
     end,
 }
