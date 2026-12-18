@@ -42,6 +42,7 @@ LINKS=(
     'codex/hooks.json':'.codex/hooks.json'
     'npmrc':'.npmrc'
     'direnv/direnvrc':'.config/direnv/direnvrc'
+    'rex/init.lua:.config/rex/init.lua'
 )
 
 case $(ostype) in

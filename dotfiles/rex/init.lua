@@ -1,0 +1,317 @@
+-- Rex config migrated from tmux
+-- https://www.superlogical.com/rex/docs/customize/config
+
+-- Prefix ctrl+q: pressing it twice sends ctrl+q to the program.
+rex.bind("ctrl+q>ctrl+q", "pane.send_key", { key = "ctrl+q" })
+
+-------- Keybind settings
+
+rex.bind("ctrl+q>shift+r", "client.config.reload")
+rex.bind("ctrl+q>[", "pane.copy_mode.enter")
+
+rex.bind("ctrl+q>shift+9", "session.previous")
+rex.bind("ctrl+q>shift+0", "session.next")
+rex.bind("ctrl+q>shift+t", "session.switch")
+
+rex.bind("ctrl+q>p", "client.tab.previous")
+rex.bind("ctrl+q>n", "client.tab.next")
+rex.bind("ctrl+q>ctrl+p", "client.tab.previous")
+rex.bind("ctrl+q>ctrl+n", "client.tab.next")
+rex.bind("ctrl+q>o", "client.tab.new")
+rex.bind("ctrl+q>ctrl+o", "client.tab.new")
+
+rex.bind("ctrl+q>0", "client.tab.goto", { index = 1 })
+rex.bind("ctrl+q>1", "client.tab.goto", { index = 2 })
+rex.bind("ctrl+q>2", "client.tab.goto", { index = 3 })
+rex.bind("ctrl+q>3", "client.tab.goto", { index = 4 })
+rex.bind("ctrl+q>4", "client.tab.goto", { index = 5 })
+rex.bind("ctrl+q>5", "client.tab.goto", { index = 6 })
+
+rex.bind("ctrl+q>'", "my_last", { scope = "window" })
+rex.bind("ctrl+q>ctrl+'", "my_last", { scope = "window" })
+rex.bind("ctrl+q>,", "my_last", { scope = "session" })
+rex.bind("ctrl+q>ctrl+,", "my_last", { scope = "session" })
+
+rex.bind("ctrl+q>h", "my_focus", { direction = "left" })
+rex.bind("ctrl+q>j", "my_focus", { direction = "down" })
+rex.bind("ctrl+q>k", "my_focus", { direction = "up" })
+rex.bind("ctrl+q>l", "my_focus", { direction = "right" })
+rex.bind("ctrl+q>ctrl+h", "my_focus", { direction = "left" })
+rex.bind("ctrl+q>ctrl+j", "my_focus", { direction = "down" })
+rex.bind("ctrl+q>ctrl+k", "my_focus", { direction = "up" })
+rex.bind("ctrl+q>ctrl+l", "my_focus", { direction = "right" })
+rex.bind("ctrl+q>shift+h", "my_focus", { direction = "left" })
+rex.bind("ctrl+q>shift+j", "my_focus", { direction = "down" })
+rex.bind("ctrl+q>shift+k", "my_focus", { direction = "up" })
+rex.bind("ctrl+q>shift+l", "my_focus", { direction = "right" })
+
+rex.bind("ctrl+q>enter", "pane.zoom")
+rex.bind("ctrl+q>ctrl+enter", "pane.zoom")
+
+rex.bind("ctrl+q>shift+c", "pane.close_others")
+
+rex.bind("ctrl+q>i", "pane.split", { direction = "right" })
+rex.bind("ctrl+q>u", "pane.split", { direction = "down" })
+rex.bind("ctrl+q>v", "my_split_with_ratio", { direction = "down", percent = 30 })
+rex.bind("ctrl+q>shift+v", "my_split_with_ratio", { direction = "right", percent = 36 })
+
+rex.mode("resize", { exclusive = true })
+rex.bind("resize/escape", "client.mode.exit")
+rex.bind("ctrl+q>r", "client.mode.enter", { name = "resize" })
+rex.bind("resize/h", "pane.resize", { amount = 3, direction = "left" })
+rex.bind("resize/j", "pane.resize", { amount = 1, direction = "down" })
+rex.bind("resize/k", "pane.resize", { amount = 1, direction = "up" })
+rex.bind("resize/l", "pane.resize", { amount = 3, direction = "right" })
+
+-- Override some default key bindings related to Enter and let them just emits Enter.
+-- By pressing Enter immediately after some keys using Ctrl or Super,
+-- I sometimes accidentally input these bindings but I always just want to input Enter.
+rex.bind("ctrl+enter", "pane.send_key", { key = "enter" })
+rex.bind("cmd+enter", "pane.send_key", { key = "enter" })
+
+rex.bind("ctrl+q>e", "my_popup")
+
+-------- Custom actions
+
+---- Move focus like tmux: remember the last pane (block)
+
+-- When several panes border the current one in that
+-- direction, go to the one that was focused most recently.
+local focus_seen = {}  -- block_id -> sequence number of its last visit
+local focus_seq = 0
+
+local function touch_focus(block_id)
+    focus_seq = focus_seq + 1
+    focus_seen[block_id] = focus_seq
+end
+
+-- Compare floating-point numbers, treating differences below TOLERANCE
+-- (e.g. rounding errors from addition) as equal.
+local TOLERANCE = 1e-6
+local function approx_eq(a, b)
+    return math.abs(a - b) < TOLERANCE
+end
+
+-- Collect { id, x, y, w, h } for every tiled pane of the window holding block_id.
+local function panes_around(view, block_id)
+    local function leaves(node, out)
+        if type(node) ~= "table" then return out end
+        if node.block_id and node.rect then
+            local r = node.rect
+            out[#out + 1] = { id = node.block_id, x = r[1], y = r[2], w = r[3], h = r[4] }
+        end
+        if node.split then
+            leaves(node.split.before, out)
+            leaves(node.split.after, out)
+        end
+        return out
+    end
+    for _, win in ipairs(view.windows or {}) do
+        for _, layer in ipairs(win.layers or {}) do
+            if layer.kind == "tiled" then
+                local ps = leaves(layer.layout, {})
+                for _, p in ipairs(ps) do
+                    if p.id == block_id then return ps, p end
+                end
+            end
+        end
+    end
+end
+
+-- How much two panes overlap horizontally or vertically.
+local function overlap_x(a, b)
+    return math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
+end
+local function overlap_y(a, b)
+    return math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
+end
+
+-- For each direction, whether pane p touches the edge of pane cur on that
+-- side, and how much they overlap along the other axis.
+local neighbor_tests = {
+    left  = function(p, cur) return approx_eq(p.x + p.w, cur.x), overlap_y(p, cur) end,
+    right = function(p, cur) return approx_eq(cur.x + cur.w, p.x), overlap_y(p, cur) end,
+    up    = function(p, cur) return approx_eq(p.y + p.h, cur.y), overlap_x(p, cur) end,
+    down  = function(p, cur) return approx_eq(cur.y + cur.h, p.y), overlap_x(p, cur) end,
+}
+
+rex.action{
+    name = "my_focus",
+    title = "Focus Pane (remember last)",
+    args = {
+        type = "object",
+        properties = {
+            direction = {
+                type = "string",
+                enum = { "left", "down", "up", "right" },
+            },
+        },
+        required = { "direction" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local dir = args.direction
+        local view, err = rex.session.view{}
+        if err ~= nil then error(err, 0) end
+        local panes, cur = panes_around(view, ctx.block_id)
+        if not cur then
+            -- Not in a tiled layer (e.g. floating): leave it to the client.
+            rex.client.queue("pane.focus", { direction = dir })
+            return
+        end
+
+        -- Candidates touch the current pane's edge on that side and overlap it
+        -- along the other axis. overlap is used to break ties.
+        local best, best_seen, best_overlap
+        for _, p in ipairs(panes) do
+            local touches, overlap = neighbor_tests[dir](p, cur)
+            if touches and overlap > TOLERANCE then
+                local seen = focus_seen[p.id] or 0
+                if not best or seen > best_seen
+                    or (seen == best_seen and overlap > best_overlap) then
+                    best, best_seen, best_overlap = p, seen, overlap
+                end
+            end
+        end
+
+        if not best then
+            -- Nothing on that side: keep the client's own behavior.
+            rex.client.queue("pane.focus", { direction = dir })
+            return
+        end
+
+        touch_focus(cur.id)
+        touch_focus(best.id)
+        local _, ferr = rex.session.focus_block{ block_id = best.id }
+        if ferr ~= nil then error(ferr, 0) end
+    end,
+}
+
+---- Split with custom ratio
+
+rex.action{
+    name = "my_split_with_ratio",
+    title = "Split Pane by Percent",
+    args = {
+        type = "object",
+        properties = {
+            direction = {
+                type = "string",
+                enum = { "left", "down", "up", "right" },
+            },
+            percent = {
+                type = "number",
+                exclusiveMinimum = 0,
+                exclusiveMaximum = 100,
+            },
+        },
+        required = { "direction" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local dir = args.direction
+        local pct = args.percent or 50
+
+        -- new_split's ratio is the share of the BEFORE part (left/top),
+        -- so convert "new pane gets pct%" depending on which side it goes.
+        local before = (dir == "left" or dir == "up")
+
+        -- Start in the directory of the focused pane's foreground process.
+        local proc = rex.block.call("com.superlogical.terminal", "process", {})
+        local cwd = proc and proc.foreground and proc.foreground.cwd
+
+        local _, err = rex.session.new_split{
+            anchor_id = ctx.block_id,
+            direction = (dir == "left" or dir == "right") and "horizontal" or "vertical",
+            side      = before and "before" or "after",
+            -- Note that the ratio is ignored if the following setting is on:
+            -- `Interface > Customize Panes > Autobalance splits`
+            ratio     = before and pct / 100 or 1 - pct / 100,
+            focus     = true,
+            layout    = rex.layout.block{
+                flavor  = "com.superlogical.terminal.shell",
+                options = { cwd = cwd },
+            },
+        }
+        if err ~= nil then error(err, 0) end
+    end,
+}
+
+---- Display a popup
+
+-- Like tmux's `display-popup -E`: open a centered floating pane. With command,
+-- the pane closes when the command exits; without it, a shell opens.
+rex.action{
+    name = "my_popup",
+    title = "Popup",
+    args = { command = "array?", size = "number?" },
+    run = function(ctx, args)
+        local sz = args.size or 0.8
+        local proc = rex.block.call("com.superlogical.terminal", "process", {})
+        local cwd = proc and proc.foreground and proc.foreground.cwd
+        local _, err = rex.session.new_layer{
+            bounds = { (1 - sz) / 2, (1 - sz) / 2, sz, sz },  -- centered
+            focus = true,
+            layout = rex.layout.block{
+                flavor = "com.superlogical.terminal.shell",
+                options = { cwd = cwd, command = args.command },
+            },
+        }
+        if err ~= nil then error(err, 0) end
+    end,
+}
+
+---- Jump to the last window (tab) and session
+
+-- Like tmux's last-window / switch-client -l: go back to the most recently
+-- focused place outside the current window or session.
+rex.action{
+    name = "my_last",
+    title = "Last Window / Session",
+    args = {
+        type = "object",
+        properties = {
+            scope = {
+                type = "string",
+                enum = { "window", "session" },
+            },
+        },
+        required = { "scope" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local view, verr = rex.session.view{}
+        if verr ~= nil then error(verr, 0) end
+        -- The window the pane we were invoked from lives in. The server's
+        -- active_window_id may disagree with the tab the app is showing.
+        local cur_win = view.active_window_id
+        for _, win in ipairs(view.windows or {}) do
+            local function has(node)
+                if type(node) ~= "table" then return false end
+                if node.block_id == ctx.block_id then return true end
+                for _, v in pairs(node) do
+                    if has(v) then return true end
+                end
+                return false
+            end
+            if has(win.layers) then cur_win = win.window_id end
+        end
+
+        local q
+        if args.scope == "session" then
+            q = { not_session_id = ctx.session_id }
+        else
+            q = { session_id = ctx.session_id, not_window_id = cur_win }
+        end
+        local r, err = rex.call("focus_history.reverse", q)
+        if err ~= nil then error(err, 0) end
+        -- Moving the server's focus doesn't change what the app shows, so ask
+        -- the app to show the place we went back to.
+        if r and r.reversed then
+            rex.client.queue("session.select", {
+                session_id = r.session_id,
+                window_id  = r.window_id,
+            })
+        end
+    end,
+}
