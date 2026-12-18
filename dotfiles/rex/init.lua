@@ -19,6 +19,8 @@ rex.bind("ctrl+q>ctrl+p", "client.tab.previous")
 rex.bind("ctrl+q>ctrl+n", "client.tab.next")
 rex.bind("ctrl+q>o", "client.tab.new")
 rex.bind("ctrl+q>ctrl+o", "client.tab.new")
+rex.bind("ctrl+q>shift+,", "client.tab.move.backward")
+rex.bind("ctrl+q>shift+.", "client.tab.move.forward")
 
 rex.bind("ctrl+q>0", "client.tab.goto", { index = 1 })
 rex.bind("ctrl+q>1", "client.tab.goto", { index = 2 })
