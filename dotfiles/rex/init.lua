@@ -7,7 +7,8 @@ rex.bind("ctrl+q>ctrl+q", "pane.send_key", { key = "ctrl+q" })
 -------- Keybind settings
 
 rex.bind("ctrl+q>shift+r", "client.config.reload")
-rex.bind("ctrl+q>[", "pane.copy_mode.enter")
+
+---- Keybind: Navigations
 
 rex.bind("ctrl+q>shift+9", "session.previous")
 rex.bind("ctrl+q>shift+0", "session.next")
@@ -74,6 +75,8 @@ rex.bind("ctrl+q>u", "pane.split", { direction = "down" })
 rex.bind("ctrl+q>v", "my_split_with_ratio", { direction = "down", percent = 30 })
 rex.bind("ctrl+q>shift+v", "my_split_with_ratio", { direction = "right", percent = 36 })
 
+---- Keybind: Resizing
+
 rex.mode("eq", { exclusive = true })
 rex.bind("ctrl+q>=", "client.mode.enter", { name = "eq", once = true })
 rex.bind("eq/escape", "client.mode.exit")
@@ -89,6 +92,8 @@ rex.bind("resize/k", "pane.resize", { amount = 1, direction = "up" })
 rex.bind("resize/l", "pane.resize", { amount = 3, direction = "right" })
 rex.bind("resize/v", "my_resize_to", { axis = "height", percent = 36 })
 rex.bind("resize/shift+v", "my_resize_to", { axis = "width", percent = 30 })
+
+---- Keybind: Others
 
 -- Override some default key bindings related to Enter and let them just emits Enter.
 -- By pressing Enter immediately after some keys using Ctrl or Super,
