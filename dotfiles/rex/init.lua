@@ -93,6 +93,15 @@ rex.bind("resize/l", "pane.resize", { amount = 3, direction = "right" })
 rex.bind("resize/v", "my_resize_to", { axis = "height", percent = 36 })
 rex.bind("resize/shift+v", "my_resize_to", { axis = "width", percent = 30 })
 
+---- Keybind: Copy mode
+
+rex.bind("ctrl+q>[", "pane.copy_mode.enter")
+rex.bind("copy/ctrl+[", "pane.copy_mode.exit")
+rex.bind("copy/shift+k", "pane.copy_mode.move", { to = "scroll_up", count = 2 })
+rex.bind("copy/shift+j", "pane.copy_mode.move", { to = "scroll_down", count = 2 })
+rex.bind("copy/ctrl+k", "client.prompt.previous")
+rex.bind("copy/ctrl+j", "client.prompt.next")
+
 ---- Keybind: Others
 
 -- Override some default key bindings related to Enter and let them just emits Enter.
