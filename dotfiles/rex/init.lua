@@ -14,6 +14,20 @@ rex.bind("ctrl+q>shift+0", "session.next")
 rex.bind("ctrl+q>shift+t", "session.switch")
 rex.bind("ctrl+q>shift+s", "my_new_session")
 
+-- Pick a ghq-managed repository with fzf and switch to the session named after
+-- its basename, creating the session in that directory if needed.
+local ghq_session_sh = [[
+    dir=$(ghq list -p | fzf) || exit 0
+    name=$(basename "$dir")
+    sid=$(rex session ls --json | jq -r --arg n "$name" '[.sessions[] | select(.label == $n)][0].session_id // empty')
+    [ -n "$sid" ] || sid=$(rex new "$name" --cwd "$dir" --json | jq -r .session_id)
+    rex do session.select session_id="$sid"
+]]
+rex.bind("ctrl+q>shift+g", "my_popup", {
+    command = { "/bin/zsh", "-ic", ghq_session_sh },
+    size = 0.9,
+})
+
 rex.bind("ctrl+q>p", "client.tab.previous")
 rex.bind("ctrl+q>n", "client.tab.next")
 rex.bind("ctrl+q>ctrl+p", "client.tab.previous")
