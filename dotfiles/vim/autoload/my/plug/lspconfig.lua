@@ -167,6 +167,13 @@ local function configure()
                 end)
             end
 
+            -- https://github.com/Kotlin/kotlin-lsp
+            vim.lsp.config('kotlin_lsp', {
+                capabilities = capabilities,
+                cmd = { 'kotlin-lsp', '--stdio' },
+            })
+            vim.lsp.enable('kotlin_lsp')
+
             -- Define key mappings.
             vim.api.nvim_create_autocmd('LspAttach', {
                 group = 'vimrc',
