@@ -7,7 +7,8 @@ import { log } from "./log.js";
 import { git, gitOut, gitRun } from "./run.js";
 
 /** Run all auto-sync tasks. Errors are only logged, never propagated. */
-export async function autoSync(cwd) {
+export async function autoSync(rawCwd) {
+  const cwd = projectRoot(rawCwd);
   await Promise.all([
     pushCurrentBranchToWorksync(cwd).catch((err) => {
       log(`worksync-push error: ${err.stack || err}`);
@@ -16,6 +17,19 @@ export async function autoSync(cwd) {
       log(`garage error: ${err.stack || err}`);
     }),
   ]);
+}
+
+/**
+ * Resolve the project root from the agent's cwd, which drifts when the agent
+ * `cd`s somewhere during a session. If the cwd is under a ".local" directory
+ * (e.g. ".local/garage/some-topic"), the root is the part before the first
+ * "/.local/" segment. `git rev-parse --show-toplevel` can't be used for this
+ * because the garage itself is a git repository.
+ */
+function projectRoot(cwd) {
+  const resolved = path.resolve(cwd);
+  const idx = `${resolved}/`.indexOf(`${path.sep}.local${path.sep}`);
+  return idx === -1 ? resolved : resolved.slice(0, idx);
 }
 
 async function isInsideWorkTree(cwd) {
