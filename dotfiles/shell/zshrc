@@ -136,6 +136,20 @@ $symbol"
 }
 add-zsh-hook precmd _update_prompt
 
+### Terminal Title
+
+# When using Rex, set the terminal title to the shorten cwd,
+# which is displayed as a label of each block and tab.
+# It can be overwritten by a running program like Claude Code.
+if [[ "$TERM_PROGRAM" == "rex" ]]; then
+    _title_precmd() {
+        local dir=${(%):-%2~}
+        [[ "$dir" != / ]] && dir+=/
+        print -n "\e]2;${dir}\a"
+    }
+    add-zsh-hook precmd _title_precmd
+fi
+
 ### Command Rewriting
 
 # Custom accept-line widget for command rewriting.
