@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # A script to build a simple Claude Code statusline like below.
-# [Sonnet 4.5] $0.09 | 24495.0s | 1731 tokens
+# [Sonnet 4.5] ctx:90% │ $0.09 │ 1731 tokens │ 24495.0s │ project (sub/dir)
 
 # Read JSON input from stdin.
 context=$(cat)
@@ -12,6 +12,8 @@ context=$(cat)
     tokens=$(echo "$context" | jq -r '.context_window.total_input_tokens')
   duration=$(echo "$context" | jq -r '.cost.total_duration_ms')
 ctx_amount=$(echo "$context" | jq '.context_window.remaining_percentage')
+  proj_dir=$(echo "$context" | jq -r '.workspace.project_dir')
+   cur_dir=$(echo "$context" | jq -r '.workspace.current_dir')
 
 # Format values.
 cost_formatted=$(awk "BEGIN {printf \"%.2f\", int($cost * 100 + 1) / 100}")
@@ -20,8 +22,18 @@ if [ "$ctx_amount" = "null" ]; then
   ctx_amount="  "
 fi
 
+# Show the current dir only when it differs from the project dir.
+# Use a relative path inside the project, otherwise a home-abbreviated absolute path.
+dir=$(basename "$proj_dir")
+if [ "$cur_dir" != "$proj_dir" ]; then
+  case "$cur_dir" in
+    "$proj_dir"/*) dir="$dir (${cur_dir#"$proj_dir"/})" ;;
+    *)             dir="$dir (${cur_dir/#$HOME/\~})" ;;
+  esac
+fi
+
 # Format output.
-echo "[$model] ctx:${ctx_amount}% | \$${cost_formatted} | ${tokens} tokens | ${duration_sec}s"
+echo "[$model] ctx:${ctx_amount}% │ \$${cost_formatted} │ ${tokens} tokens │ ${duration_sec}s │ ${dir}"
 
 # As a reference, context information Claude Code provides looks like below (as of 2026-01):
 # {
