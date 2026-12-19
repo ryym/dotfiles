@@ -1,6 +1,49 @@
-local function buffer_relative_path()
-    local abs_path = vim.fn['my#init#func#buf#abs_path']('%')
-    return vim.fn.fnamemodify(abs_path, ':.')
+-- Build a component which displays Git status like `branch ↑1 ↓2`.
+local function git_components()
+    local function git_state()
+        return require('my.plug.lualine.git_state').get(vim.fn.getcwd())
+    end
+    local function fg_of(hl_group)
+        return function()
+            local hl = vim.api.nvim_get_hl(0, {name = hl_group, link = false})
+            return hl.fg and {fg = string.format('#%06x', hl.fg)} or nil
+        end
+    end
+    local function part(text, color)
+        return {text, color = fg_of(color), padding = {left = 0, right = 1}, separator = ''}
+    end
+    return {
+        {
+            function()
+                local git = git_state()
+                -- Branch names come from the repository and may contain '%', which the
+                -- statusline would interpret (e.g. `%{expr}` evaluates an expression).
+                return git and (git.branch:gsub('%%', '%%%%')) or '-'
+            end,
+            icon = '',
+            color = function()
+                return fg_of(git_state() and 'DiagnosticOk' or 'Comment')()
+            end,
+            padding = {left = 1, right = 1},
+            separator = '',
+        },
+        part(function()
+            local git = git_state()
+            return git and git.action or ''
+        end, 'DiagnosticError'),
+        part(function()
+            local git = git_state()
+            return git and git.upstream and git.ahead == 0 and git.behind == 0 and '=' or ''
+        end, 'Comment'),
+        part(function()
+            local git = git_state()
+            return git and git.ahead > 0 and ('↑' .. git.ahead) or ''
+        end, 'DiagnosticWarn'),
+        part(function()
+            local git = git_state()
+            return git and git.behind > 0 and ('↓' .. git.behind) or ''
+        end, 'DiagnosticError'),
+    }
 end
 
 local function everforest_theme()
@@ -111,13 +154,7 @@ local function configure()
                             end,
                         }
                     },
-                    lualine_b = {
-                        {'diff', icon = ''},
-                        'diagnostics',
-                    },
-                    lualine_c = {
-                        buffer_relative_path,
-                    },
+                    lualine_b = git_components(),
                     lualine_x = {'encoding', 'fileformat', 'filetype'},
                     -- progress percentage and total line
                     lualine_y = {'%p%% / %LL'},
