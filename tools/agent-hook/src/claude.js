@@ -104,14 +104,14 @@ async function sendNotification({ message }) {
   try {
     if (isNotificationDisabled()) return;
 
-    const paneTitle = await getClaudeTmuxPaneTitle();
-    await notifyDesktop({ message, subtitle: paneTitle });
+    const terminalTitle = (await getClaudeTmuxPaneTitle()) ?? (await getRexBlockTitle());
+    await notifyDesktop({ message, subtitle: terminalTitle });
     await notifyDiscord({
       webhookUrl: process.env.DISCORD_WEBHOOK_URL_CLAUDE,
       flagPath: "/tmp/claude-notif-web",
       username: "Claude Code",
       title: message,
-      description: paneTitle || undefined,
+      description: terminalTitle || undefined,
     });
   } catch (err) {
     log(`notification error: ${err.stack || err}`);
@@ -138,6 +138,24 @@ async function getClaudeTmuxPaneTitle() {
 
   const title = stdout.trim();
   return title.startsWith("✳") ? title : null;
+}
+
+/**
+ * Return the terminal title of the current Rex block. Unlike tmux, the title is used
+ * as is because its prefix set by Claude Code is not stable.
+ */
+async function getRexBlockTitle() {
+  const block = process.env.REX_BLOCK;
+  if (!block) return null;
+
+  const { code, stdout } = await run("rex", ["block", "call", "-b", block, "title"]);
+  if (code !== 0) return null;
+
+  try {
+    return JSON.parse(stdout).title?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
