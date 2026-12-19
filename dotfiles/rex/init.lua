@@ -114,6 +114,20 @@ rex.bind("ctrl+q>e", "my_popup")
 
 -------- Custom actions
 
+local function window_of_block(view, block_id)
+    local function has(node)
+        if type(node) ~= "table" then return false end
+        if node.block_id == block_id then return true end
+        for _, v in pairs(node) do
+            if has(v) then return true end
+        end
+        return false
+    end
+    for i, win in ipairs(view.windows or {}) do
+        if has(win.layers) then return i, win end
+    end
+end
+
 ---- Move focus like tmux: remember the last pane (block)
 
 -- When several panes border the current one in that
@@ -323,20 +337,8 @@ rex.action{
     run = function(ctx, args)
         local view, verr = rex.session.view{}
         if verr ~= nil then error(verr, 0) end
-        -- The window the pane we were invoked from lives in. The server's
-        -- active_window_id may disagree with the tab the app is showing.
-        local cur_win = view.active_window_id
-        for _, win in ipairs(view.windows or {}) do
-            local function has(node)
-                if type(node) ~= "table" then return false end
-                if node.block_id == ctx.block_id then return true end
-                for _, v in pairs(node) do
-                    if has(v) then return true end
-                end
-                return false
-            end
-            if has(win.layers) then cur_win = win.window_id end
-        end
+        local _, win = window_of_block(view, ctx.block_id)
+        local cur_win = win and win.window_id or view.active_window_id
 
         local q
         if args.scope == "session" then
