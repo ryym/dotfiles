@@ -29,10 +29,10 @@ rex.bind("ctrl+q>shift+g", "my_popup", {
     size = 0.9,
 })
 
-rex.bind("ctrl+q>p", "client.tab.previous")
-rex.bind("ctrl+q>n", "client.tab.next")
-rex.bind("ctrl+q>ctrl+p", "client.tab.previous")
-rex.bind("ctrl+q>ctrl+n", "client.tab.next")
+rex.bind("ctrl+q>p", "my_cycle_tab", { direction = "prev" })
+rex.bind("ctrl+q>n", "my_cycle_tab", { direction = "next" })
+rex.bind("ctrl+q>ctrl+p", "my_cycle_tab", { direction = "prev" })
+rex.bind("ctrl+q>ctrl+n", "my_cycle_tab", { direction = "next" })
 rex.bind("ctrl+q>o", "client.tab.new")
 rex.bind("ctrl+q>ctrl+o", "client.tab.new")
 rex.bind("ctrl+q>shift+,", "client.tab.move.backward")
@@ -356,6 +356,37 @@ rex.action{
                 window_id  = r.window_id,
             })
         end
+    end,
+}
+
+---- Cycle tabs within the current session
+
+-- Like client.tab.next / previous, but wraps around within the current session.
+-- Those move into other sessions when tabs are shown on the side.
+rex.action{
+    name = "my_cycle_tab",
+    title = "Show Previous / Next Tab in Session",
+    args = {
+        type = "object",
+        properties = {
+            direction = { type = "string", enum = { "prev", "next" } },
+        },
+        required = { "direction" },
+        additionalProperties = false,
+    },
+    run = function(ctx, args)
+        local view, err = rex.session.view{}
+        if err ~= nil then error(err, 0) end
+        local i = window_of_block(view, ctx.block_id)
+        if not i then return end
+
+        local wins = view.windows
+        local step = args.direction == "prev" and -1 or 1
+        local target = wins[(i - 1 + step) % #wins + 1]
+        rex.client.queue("session.select", {
+            session_id = ctx.session_id,
+            window_id  = target.window_id,
+        })
     end,
 }
 
