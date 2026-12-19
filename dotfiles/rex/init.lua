@@ -79,12 +79,12 @@ rex.bind("ctrl+q>shift+v", "my_split_with_ratio", { direction = "right", percent
 
 rex.mode("eq", { exclusive = true })
 rex.bind("ctrl+q>=", "client.mode.enter", { name = "eq", once = true })
-rex.bind("eq/escape", "client.mode.exit")
+rex.bind("eq/ctrl+[", "client.mode.exit")
 rex.bind("eq/w", "my_resize_to", { axis = "width", percent = 50 })
 rex.bind("eq/h", "my_resize_to", { axis = "height", percent = 50 })
 
 rex.mode("resize", { exclusive = true })
-rex.bind("resize/escape", "client.mode.exit")
+rex.bind("resize/ctrl+[", "client.mode.exit")
 rex.bind("ctrl+q>r", "client.mode.enter", { name = "resize" })
 rex.bind("resize/h", "pane.resize", { amount = 3, direction = "left" })
 rex.bind("resize/j", "pane.resize", { amount = 1, direction = "down" })
