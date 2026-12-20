@@ -58,10 +58,10 @@ rex.bind("ctrl+q>ctrl+h", "my_focus", { direction = "left" })
 rex.bind("ctrl+q>ctrl+j", "my_focus", { direction = "down" })
 rex.bind("ctrl+q>ctrl+k", "my_focus", { direction = "up" })
 rex.bind("ctrl+q>ctrl+l", "my_focus", { direction = "right" })
-rex.bind("ctrl+q>shift+h", "my_focus", { direction = "left" })
-rex.bind("ctrl+q>shift+j", "my_focus", { direction = "down" })
-rex.bind("ctrl+q>shift+k", "my_focus", { direction = "up" })
-rex.bind("ctrl+q>shift+l", "my_focus", { direction = "right" })
+rex.bind("ctrl+q>shift+h", "my_focus", { direction = "left", zoom = true })
+rex.bind("ctrl+q>shift+j", "my_focus", { direction = "down", zoom = true })
+rex.bind("ctrl+q>shift+k", "my_focus", { direction = "up", zoom = true })
+rex.bind("ctrl+q>shift+l", "my_focus", { direction = "right", zoom = true })
 
 rex.bind("ctrl+q>enter", "pane.zoom")
 rex.bind("ctrl+q>ctrl+enter", "pane.zoom")
@@ -193,6 +193,8 @@ local neighbor_tests = {
 rex.action{
     name = "my_focus",
     title = "Focus Pane (remember last)",
+    -- With zoom, also zoom the destination pane like tmux's
+    -- `select-pane -L \; resize-pane -Z`.
     args = {
         type = "object",
         properties = {
@@ -200,6 +202,7 @@ rex.action{
                 type = "string",
                 enum = { "left", "down", "up", "right" },
             },
+            zoom = { type = "boolean" },
         },
         required = { "direction" },
         additionalProperties = false,
@@ -230,14 +233,26 @@ rex.action{
         end
 
         if not best then
-            -- Nothing on that side: keep the client's own behavior.
-            rex.client.queue("pane.focus", { direction = dir })
+            if args.zoom then
+                -- Nothing on that side: just zoom the current pane.
+                local _, zerr = rex.session.zoom_block{ block_id = cur.id, zoom = true }
+                if zerr ~= nil then error(zerr, 0) end
+            else
+                -- Nothing on that side: keep the client's own behavior.
+                rex.client.queue("pane.focus", { direction = dir })
+            end
             return
         end
 
         touch_focus(cur.id)
         touch_focus(best.id)
-        local _, ferr = rex.session.focus_block{ block_id = best.id }
+        local ferr
+        if args.zoom then
+            -- zoom_block also moves focus to the block.
+            _, ferr = rex.session.zoom_block{ block_id = best.id, zoom = true }
+        else
+            _, ferr = rex.session.focus_block{ block_id = best.id }
+        end
         if ferr ~= nil then error(ferr, 0) end
     end,
 }
